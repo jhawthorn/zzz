@@ -74,6 +74,22 @@ f = Zzz.function("f", :int, :int, :bool)   # f(Int, Int) -> Bool
 f[x, 1]
 ```
 
+### Regexes and counting
+
+```ruby
+digit = Zzz.re_range("0", "9")
+number = Zzz.re("-").optional + digit.plus     # + | & - ~ star plus optional repeat
+Zzz.solve(s.match?(number), s.length == 3)     # a 3-character number
+
+a, b, c = Zzz.bools("a b c")
+Zzz.at_most(a, b, c, 1)                        # also at_least, exactly
+Zzz.pb_le({a => 3, b => 2, c => 2}, 4)         # weighted; also pb_ge, pb_eq
+```
+
+The regexes are Z3's, matching whole strings (not Ruby `Regexp`s).
+`at_most` and friends are Z3 primitives, which isn't always faster than
+adding up `ite(b, 1, 0)`: for a pigeonhole problem it was much slower.
+
 ### Datatypes
 
 Records, unions of them, and recursive types. Constructors are methods on the

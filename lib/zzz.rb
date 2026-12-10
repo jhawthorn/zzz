@@ -4,6 +4,7 @@ require_relative "zzz/context"
 require_relative "zzz/expr"
 require_relative "zzz/sort"
 require_relative "zzz/datatype"
+require_relative "zzz/regex"
 require_relative "zzz/func_decl"
 require_relative "zzz/solver"
 require_relative "zzz/optimize"
@@ -38,6 +39,7 @@ module Zzz
       val bool_val int_val real_val bitvec_val string_val const_array
       true false and or not xor implies ite distinct sum product concat
       forall exists solve parse_smt2 interrupt
+      re re_range re_any re_all re_empty at_most at_least exactly pb_le pb_ge pb_eq
     ].freeze
 
     DELEGATED.each do |name|

@@ -71,7 +71,7 @@ typedef struct {
 } zobj;
 
 static VALUE mZzz, mNative, cContext, cExpr, cBoolExpr, cIntExpr, cRealExpr,
-    cBitVecExpr, cArrayExpr, cStringExpr, cSeqExpr, cDatatypeExpr, cSort,
+    cBitVecExpr, cArrayExpr, cStringExpr, cSeqExpr, cDatatypeExpr, cRegexExpr, cSort,
     cDatatypeSort, cFuncDecl, cSolver, cOptimize, cModel, eError, eSortError, eParseError;
 
 /* Context lifetime */
@@ -321,6 +321,7 @@ expr_class(zctx *z, Z3_ast a)
       case Z3_ARRAY_SORT: return cArrayExpr;
       case Z3_DATATYPE_SORT: return cDatatypeExpr;
       case Z3_SEQ_SORT: return Z3_is_string_sort(z->ctx, s) ? cStringExpr : cSeqExpr;
+      case Z3_RE_SORT: return cRegexExpr;
       default: return cExpr;
     }
 }
@@ -1047,7 +1048,8 @@ context_optimize(VALUE self, VALUE params)
 
 #define UNOPS(X) X(mk_not) X(mk_unary_minus) X(mk_int2real) X(mk_real2int) X(mk_is_int) \
     X(mk_bvnot) X(mk_bvneg) X(mk_bvredand) X(mk_bvredor) X(mk_seq_length) \
-    X(mk_str_to_int) X(mk_int_to_str)
+    X(mk_str_to_int) X(mk_int_to_str) \
+    X(mk_seq_to_re) X(mk_re_star) X(mk_re_plus) X(mk_re_option) X(mk_re_complement)
 #define BINOPS(X) X(mk_eq) X(mk_lt) X(mk_le) X(mk_gt) X(mk_ge) X(mk_div) X(mk_mod) \
     X(mk_rem) X(mk_power) X(mk_implies) X(mk_xor) X(mk_iff) \
     X(mk_bvand) X(mk_bvor) X(mk_bvxor) X(mk_bvadd) X(mk_bvsub) X(mk_bvmul) \
@@ -1056,9 +1058,11 @@ context_optimize(VALUE self, VALUE params)
     X(mk_bvuge) X(mk_bvsge) X(mk_bvshl) X(mk_bvlshr) X(mk_bvashr) \
     X(mk_ext_rotate_left) X(mk_ext_rotate_right) X(mk_concat) X(mk_select) \
     X(mk_seq_contains) X(mk_seq_prefix) X(mk_seq_suffix) X(mk_seq_at) \
-    X(mk_str_lt) X(mk_str_le)
+    X(mk_str_lt) X(mk_str_le) \
+    X(mk_re_range) X(mk_seq_in_re) X(mk_re_diff)
 #define TERNOPS(X) X(mk_ite) X(mk_store) X(mk_seq_extract) X(mk_seq_index) X(mk_seq_replace)
-#define NARYOPS(X) X(mk_and) X(mk_or) X(mk_add) X(mk_mul) X(mk_sub) X(mk_distinct) X(mk_seq_concat)
+#define NARYOPS(X) X(mk_and) X(mk_or) X(mk_add) X(mk_mul) X(mk_sub) X(mk_distinct) X(mk_seq_concat) \
+    X(mk_re_concat) X(mk_re_union) X(mk_re_intersect)
 
 UNOPS(DEF_UN)
 BINOPS(DEF_BIN)
@@ -1087,6 +1091,99 @@ n_mk_extract(VALUE m, VALUE hi, VALUE lo, VALUE a)
     RB_GC_GUARD(a);
     return r;
 }
+
+/* Z3 reads hi == 0 as unbounded; Ruby says that with nil before getting here */
+static VALUE
+n_mk_re_loop(VALUE m, VALUE a, VALUE lo, VALUE hi)
+{
+    unsigned l = NUM2UINT(lo), h = NUM2UINT(hi);
+    zobj *A = EXPR(a);
+    zenter(A->z);
+    VALUE r = wrap_expr(A->z, A->context, Z3_mk_re_loop(A->z->ctx, AST(A), l, h));
+    RB_GC_GUARD(a);
+    return r;
+}
+
+static VALUE
+n_mk_re_power(VALUE m, VALUE a, VALUE n)
+{
+    unsigned k = NUM2UINT(n);
+    zobj *A = EXPR(a);
+    zenter(A->z);
+    VALUE r = wrap_expr(A->z, A->context, Z3_mk_re_power(A->z->ctx, AST(A), k));
+    RB_GC_GUARD(a);
+    return r;
+}
+
+/* Regexes over a sequence sort: the empty language, every string, any one element */
+#define DEF_RE_CONST(fn) \
+    static VALUE n_##fn(VALUE m, VALUE seq_sort) { \
+        zobj *S = SORT(seq_sort); zenter(S->z); \
+        Z3_sort re = Z3_mk_re_sort(S->z->ctx, SORT_PTR(S)); \
+        ZCHECK(S->z); \
+        VALUE r = wrap_expr(S->z, S->context, Z3_##fn(S->z->ctx, re)); \
+        RB_GC_GUARD(seq_sort); return r; \
+    }
+DEF_RE_CONST(mk_re_empty)
+DEF_RE_CONST(mk_re_full)
+DEF_RE_CONST(mk_re_allchar)
+
+/* At most / at least k of the Bools hold */
+static VALUE
+cardinality(VALUE ary, VALUE k, int at_most)
+{
+    Check_Type(ary, T_ARRAY);
+    if (RARRAY_LEN(ary) == 0) rb_raise(rb_eArgError, "needs at least one Bool");
+    unsigned kk = NUM2UINT(k);
+    zobj *A = EXPR(RARRAY_AREF(ary, 0));
+    VALUE buf;
+    unsigned n;
+    Z3_ast *args = ast_array(ary, &expr_type, A->z, &buf, &n);
+    zenter(A->z);
+    Z3_ast r = at_most ? Z3_mk_atmost(A->z->ctx, n, args, kk) : Z3_mk_atleast(A->z->ctx, n, args, kk);
+    VALUE res = wrap_expr(A->z, A->context, r);
+    ALLOCV_END(buf);
+    RB_GC_GUARD(ary);
+    return res;
+}
+
+static VALUE n_mk_atmost(VALUE m, VALUE ary, VALUE k) { return cardinality(ary, k, 1); }
+static VALUE n_mk_atleast(VALUE m, VALUE ary, VALUE k) { return cardinality(ary, k, 0); }
+
+/* sum of coeffs[i] for each args[i] that holds, compared with k */
+static VALUE
+pseudo_boolean(VALUE ary, VALUE coeffs, VALUE k, int which)
+{
+    Check_Type(ary, T_ARRAY);
+    Check_Type(coeffs, T_ARRAY);
+    long len = RARRAY_LEN(ary);
+    if (len == 0) rb_raise(rb_eArgError, "needs at least one Bool");
+    if (RARRAY_LEN(coeffs) != len) rb_raise(rb_eArgError, "needs one coefficient per Bool");
+    int kk = NUM2INT(k);
+    VALUE cbuf;
+    int *cs = ALLOCV_N(int, cbuf, len);
+    for (long i = 0; i < len; i++) cs[i] = NUM2INT(RARRAY_AREF(coeffs, i));
+    zobj *A = EXPR(RARRAY_AREF(ary, 0));
+    VALUE buf;
+    unsigned n;
+    Z3_ast *args = ast_array(ary, &expr_type, A->z, &buf, &n);
+    zenter(A->z);
+    Z3_ast r;
+    switch (which) {
+      case 0: r = Z3_mk_pble(A->z->ctx, n, args, cs, kk); break;
+      case 1: r = Z3_mk_pbge(A->z->ctx, n, args, cs, kk); break;
+      default: r = Z3_mk_pbeq(A->z->ctx, n, args, cs, kk); break;
+    }
+    VALUE res = wrap_expr(A->z, A->context, r);
+    ALLOCV_END(buf);
+    ALLOCV_END(cbuf);
+    RB_GC_GUARD(ary);
+    return res;
+}
+
+static VALUE n_mk_pble(VALUE m, VALUE a, VALUE c, VALUE k) { return pseudo_boolean(a, c, k, 0); }
+static VALUE n_mk_pbge(VALUE m, VALUE a, VALUE c, VALUE k) { return pseudo_boolean(a, c, k, 1); }
+static VALUE n_mk_pbeq(VALUE m, VALUE a, VALUE c, VALUE k) { return pseudo_boolean(a, c, k, 2); }
 
 static VALUE
 n_mk_bv2int(VALUE m, VALUE a, VALUE is_signed)
@@ -2248,6 +2345,16 @@ Init_zzz(void)
     REG(mk_rotate_right, 2)
     REG(mk_extract, 3)
     REG(mk_bv2int, 2)
+    REG(mk_re_loop, 3)
+    REG(mk_re_power, 2)
+    REG(mk_re_empty, 1)
+    REG(mk_re_full, 1)
+    REG(mk_re_allchar, 1)
+    REG(mk_atmost, 2)
+    REG(mk_atleast, 2)
+    REG(mk_pble, 3)
+    REG(mk_pbge, 3)
+    REG(mk_pbeq, 3)
     REG(mk_const_array, 2)
     REG(mk_app, 2)
     REG(mk_forall_const, 2)
@@ -2284,6 +2391,7 @@ Init_zzz(void)
     cSeqExpr = rb_define_class_under(mZzz, "SeqExpr", cExpr);
     cStringExpr = rb_define_class_under(mZzz, "StringExpr", cSeqExpr);
     cDatatypeExpr = rb_define_class_under(mZzz, "DatatypeExpr", cExpr);
+    cRegexExpr = rb_define_class_under(mZzz, "RegexExpr", cExpr);
 
     cSort = rb_define_class_under(mZzz, "Sort", rb_cObject);
     rb_undef_alloc_func(cSort);
