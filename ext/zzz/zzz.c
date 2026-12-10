@@ -72,7 +72,7 @@ typedef struct {
 
 static VALUE mZzz, mNative, cContext, cExpr, cBoolExpr, cIntExpr, cRealExpr,
     cBitVecExpr, cArrayExpr, cStringExpr, cSeqExpr, cDatatypeExpr, cSort,
-    cFuncDecl, cSolver, cOptimize, cModel, eError, eSortError, eParseError;
+    cDatatypeSort, cFuncDecl, cSolver, cOptimize, cModel, eError, eSortError, eParseError;
 
 /* Context lifetime */
 
@@ -342,7 +342,8 @@ wrap_sort(zctx *z, VALUE context, Z3_sort s)
     ZCHECK(z);
     if (!s) rb_raise(eError, "Z3 returned no sort");
     Z3_inc_ref(z->ctx, Z3_sort_to_ast(z->ctx, s));
-    return wrap(z, context, cSort, &sort_type, ZK_AST, Z3_sort_to_ast(z->ctx, s));
+    VALUE klass = Z3_get_sort_kind(z->ctx, s) == Z3_DATATYPE_SORT ? cDatatypeSort : cSort;
+    return wrap(z, context, klass, &sort_type, ZK_AST, Z3_sort_to_ast(z->ctx, s));
 }
 
 static VALUE
@@ -765,6 +766,121 @@ context_enum_sort(VALUE self, VALUE name, VALUE names)
     VALUE res = wrap_sort(z, self, s);
     ALLOCV_END(buf1); ALLOCV_END(buf2); ALLOCV_END(buf3);
     return res;
+}
+
+/*
+ * call-seq: _datatypes(names, specs) -> [Sort, ...]
+ *
+ * Declares datatypes together, so they can refer to each other. +specs+ has
+ * one entry per name: its constructors, each [name, recognizer_name, fields],
+ * each field [name, sort] where sort is a Sort, or an Integer indexing +names+
+ * for a datatype being declared here. Ruby has checked the shape already.
+ */
+static VALUE
+context_datatypes(VALUE self, VALUE names, VALUE specs)
+{
+    zctx *z = get_zctx(self);
+    Check_Type(names, T_ARRAY);
+    Check_Type(specs, T_ARRAY);
+    long nsorts = RARRAY_LEN(names);
+    if (nsorts == 0 || RARRAY_LEN(specs) != nsorts) rb_raise(rb_eArgError, "one spec per datatype name");
+
+    /* Everything that can raise, before any Z3 object exists */
+    long nctors = 0, nfields = 0;
+    for (long i = 0; i < nsorts; i++) {
+        VALUE nm = RARRAY_AREF(names, i);
+        StringValueCStr(nm);
+        VALUE ctors = RARRAY_AREF(specs, i);
+        Check_Type(ctors, T_ARRAY);
+        if (RARRAY_LEN(ctors) == 0) rb_raise(rb_eArgError, "a datatype needs at least one constructor");
+        for (long j = 0; j < RARRAY_LEN(ctors); j++) {
+            VALUE c = RARRAY_AREF(ctors, j);
+            Check_Type(c, T_ARRAY);
+            if (RARRAY_LEN(c) != 3) rb_raise(rb_eArgError, "constructor spec is [name, recognizer, fields]");
+            VALUE cname = RARRAY_AREF(c, 0), rname = RARRAY_AREF(c, 1);
+            StringValueCStr(cname);
+            StringValueCStr(rname);
+            VALUE fields = RARRAY_AREF(c, 2);
+            Check_Type(fields, T_ARRAY);
+            for (long k = 0; k < RARRAY_LEN(fields); k++) {
+                VALUE f = RARRAY_AREF(fields, k);
+                Check_Type(f, T_ARRAY);
+                if (RARRAY_LEN(f) != 2) rb_raise(rb_eArgError, "field spec is [name, sort]");
+                VALUE fname = RARRAY_AREF(f, 0);
+                StringValueCStr(fname);
+                VALUE fs = RARRAY_AREF(f, 1);
+                if (RB_INTEGER_TYPE_P(fs)) {
+                    long ref = NUM2LONG(fs);
+                    if (ref < 0 || ref >= nsorts) rb_raise(rb_eArgError, "datatype reference %ld out of range", ref);
+                } else if (SORT(fs)->z != z) {
+                    rb_raise(eError, "objects belong to different contexts");
+                }
+                nfields++;
+            }
+            nctors++;
+        }
+    }
+
+    VALUE b1, b2, b3, b4, b5, b6, b7;
+    Z3_symbol *sort_names = ALLOCV_N(Z3_symbol, b1, nsorts);
+    Z3_sort *sorts = ALLOCV_N(Z3_sort, b2, nsorts);
+    Z3_constructor_list *lists = ALLOCV_N(Z3_constructor_list, b3, nsorts);
+    Z3_constructor *ctors = ALLOCV_N(Z3_constructor, b4, nctors);
+    Z3_symbol *field_names = ALLOCV_N(Z3_symbol, b5, nfields > 0 ? nfields : 1);
+    Z3_sort *field_sorts = ALLOCV_N(Z3_sort, b6, nfields > 0 ? nfields : 1);
+    unsigned *field_refs = ALLOCV_N(unsigned, b7, nfields > 0 ? nfields : 1);
+
+    zenter(z);
+    long ci = 0;
+    for (long i = 0; i < nsorts; i++) {
+        sort_names[i] = Z3_mk_string_symbol(z->ctx, RSTRING_PTR(RARRAY_AREF(names, i)));
+        VALUE cs = RARRAY_AREF(specs, i);
+        long first = ci;
+        for (long j = 0; j < RARRAY_LEN(cs); j++, ci++) {
+            VALUE c = RARRAY_AREF(cs, j);
+            VALUE fields = RARRAY_AREF(c, 2);
+            unsigned nf = (unsigned)RARRAY_LEN(fields);
+            for (unsigned k = 0; k < nf; k++) {
+                VALUE f = RARRAY_AREF(fields, k);
+                VALUE fs = RARRAY_AREF(f, 1);
+                field_names[k] = Z3_mk_string_symbol(z->ctx, RSTRING_PTR(RARRAY_AREF(f, 0)));
+                if (RB_INTEGER_TYPE_P(fs)) {
+                    field_sorts[k] = NULL;
+                    field_refs[k] = (unsigned)NUM2LONG(fs);
+                } else {
+                    field_sorts[k] = SORT_PTR(SORT(fs));
+                    field_refs[k] = 0;
+                }
+            }
+            ctors[ci] = Z3_mk_constructor(z->ctx,
+                                          Z3_mk_string_symbol(z->ctx, RSTRING_PTR(RARRAY_AREF(c, 0))),
+                                          Z3_mk_string_symbol(z->ctx, RSTRING_PTR(RARRAY_AREF(c, 1))),
+                                          nf, field_names, field_sorts, field_refs);
+        }
+        lists[i] = Z3_mk_constructor_list(z->ctx, (unsigned)(ci - first), ctors + first);
+    }
+    Z3_mk_datatypes(z->ctx, (unsigned)nsorts, sort_names, sorts, lists);
+    Z3_error_code e = Z3_get_error_code(z->ctx);
+    char *msg = NULL;
+    if (e == Z3_OK) {
+        /* Before the frees below, which are Z3 calls too */
+        for (long i = 0; i < nsorts; i++) Z3_inc_ref(z->ctx, Z3_sort_to_ast(z->ctx, sorts[i]));
+    } else {
+        msg = take_error(z, e);
+    }
+    for (long i = 0; i < nsorts; i++) Z3_del_constructor_list(z->ctx, lists[i]);
+    for (long i = 0; i < nctors; i++) Z3_del_constructor(z->ctx, ctors[i]);
+    if (msg) raise_taken(e, msg);
+
+    /* Each wrapper takes over a reference taken above */
+    VALUE result = rb_ary_new_capa(nsorts);
+    for (long i = 0; i < nsorts; i++) {
+        rb_ary_push(result, wrap(z, self, cDatatypeSort, &sort_type, ZK_AST, sorts[i]));
+    }
+    ALLOCV_END(b1); ALLOCV_END(b2); ALLOCV_END(b3); ALLOCV_END(b4);
+    ALLOCV_END(b5); ALLOCV_END(b6); ALLOCV_END(b7);
+    RB_GC_GUARD(names); RB_GC_GUARD(specs);
+    return result;
 }
 
 static VALUE
@@ -1373,6 +1489,46 @@ sort_constructors(VALUE self)
     return ary;
 }
 
+static VALUE
+sort_recognizers(VALUE self)
+{
+    zobj *S = SORT(self);
+    zctx *z = S->z;
+    zenter(z);
+    unsigned n = Z3_get_datatype_sort_num_constructors(z->ctx, SORT_PTR(S));
+    ZCHECK(z);
+    VALUE ary = rb_ary_new_capa(n);
+    for (unsigned i = 0; i < n; i++) {
+        zenter(z);
+        rb_ary_push(ary, wrap_decl(z, S->context, Z3_get_datatype_sort_recognizer(z->ctx, SORT_PTR(S), i)));
+    }
+    RB_GC_GUARD(self);
+    return ary;
+}
+
+/* The field accessors of constructor +idx+ */
+static VALUE
+sort_accessors(VALUE self, VALUE idx)
+{
+    zobj *S = SORT(self);
+    zctx *z = S->z;
+    unsigned i = NUM2UINT(idx);
+    zenter(z);
+    unsigned n = Z3_get_datatype_sort_num_constructors(z->ctx, SORT_PTR(S));
+    ZCHECK(z);
+    if (i >= n) rb_raise(rb_eIndexError, "constructor %u out of range", i);
+    Z3_func_decl c = Z3_get_datatype_sort_constructor(z->ctx, SORT_PTR(S), i);
+    ZCHECK(z);
+    unsigned arity = Z3_get_arity(z->ctx, c);
+    VALUE ary = rb_ary_new_capa(arity);
+    for (unsigned j = 0; j < arity; j++) {
+        zenter(z);
+        rb_ary_push(ary, wrap_decl(z, S->context, Z3_get_datatype_sort_constructor_accessor(z->ctx, SORT_PTR(S), i, j)));
+    }
+    RB_GC_GUARD(self);
+    return ary;
+}
+
 /* Zzz::FuncDecl */
 
 static VALUE
@@ -1959,6 +2115,7 @@ Init_zzz(void)
     rb_define_method(cContext, "seq_sort", context_seq_sort, 1);
     rb_define_method(cContext, "uninterpreted_sort", context_uninterpreted_sort, 1);
     rb_define_method(cContext, "_enum_sort", context_enum_sort, 2);
+    rb_define_method(cContext, "_datatypes", context_datatypes, 2);
     rb_define_method(cContext, "const", context_const, 2);
     rb_define_method(cContext, "fresh_const", context_fresh_const, 2);
     rb_define_method(cContext, "_numeral", context_numeral, 2);
@@ -2035,6 +2192,10 @@ Init_zzz(void)
     rb_define_method(cSort, "_domain", sort_domain, 0);
     rb_define_method(cSort, "_range", sort_range, 0);
     rb_define_method(cSort, "_constructors", sort_constructors, 0);
+    rb_define_method(cSort, "_recognizers", sort_recognizers, 0);
+    rb_define_method(cSort, "_accessors", sort_accessors, 1);
+
+    cDatatypeSort = rb_define_class_under(mZzz, "DatatypeSort", cSort);
 
     cFuncDecl = rb_define_class_under(mZzz, "FuncDecl", rb_cObject);
     rb_undef_alloc_func(cFuncDecl);

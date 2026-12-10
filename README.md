@@ -74,6 +74,33 @@ f = Zzz.function("f", :int, :int, :bool)   # f(Int, Int) -> Bool
 f[x, 1]
 ```
 
+### Datatypes
+
+Records, unions of them, and recursive types. Constructors are methods on the
+sort; fields and constructor tests are methods on its values:
+
+```ruby
+list = Zzz.datatype("List") do |l|
+  l.constructor :empty
+  l.constructor :cons, head: :int, tail: l   # the builder itself: a recursive field
+end
+
+l = Zzz.const("l", list)
+m = Zzz.solve(l.cons?, l.head == 1, l.tail == list.cons(2, list.empty))
+m[l]            # => #<Zzz::DatatypeExpr (cons 1 (cons 2 empty))>
+m[l.tail.head]  # => 2
+
+point = Zzz.record("Point", x: :int, y: :int)   # one constructor
+pt = Zzz.const("pt", point)
+pt == point[1, 2]
+pt == {x: 1, y: 2}                              # or [1, 2]
+```
+
+A field named like a method expressions already have (`value`, `name`,
+`sort`, ...) is read with `[]` instead: `pt[:name]`. `Zzz.datatypes` declares
+several types that refer to each other, and models give datatype values back as
+expressions (enum values are Symbols).
+
 ## Solving
 
 ```ruby

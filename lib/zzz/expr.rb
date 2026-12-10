@@ -340,8 +340,10 @@ module Zzz
   end
 
   class DatatypeExpr
+    # Only an enum's values have a Ruby counterpart (a Symbol); other datatype
+    # values stay expressions, whose fields a model can evaluate
     def value?
-      app? && decl.arity == 0 && sort.constructors.include?(decl)
+      app? && decl.arity == 0 && sort.enum? && sort.constructors.include?(decl)
     end
 
     def value

@@ -36,5 +36,7 @@ module Zzz
     def values
       constructors.select { _1.arity == 0 }.map { _1.name.to_sym }
     end
+
+    def datatype? = false
   end
 end

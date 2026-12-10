@@ -3,6 +3,7 @@ require_relative "zzz/zzz"
 require_relative "zzz/context"
 require_relative "zzz/expr"
 require_relative "zzz/sort"
+require_relative "zzz/datatype"
 require_relative "zzz/func_decl"
 require_relative "zzz/solver"
 require_relative "zzz/optimize"
@@ -31,7 +32,7 @@ module Zzz
 
     DELEGATED = %i[
       bool int real string bitvec bools ints reals strings bitvecs const fresh
-      array function enum
+      array function enum datatype datatypes record
       bool_sort int_sort real_sort string_sort bitvec_sort array_sort seq_sort
       uninterpreted_sort
       val bool_val int_val real_val bitvec_val string_val const_array

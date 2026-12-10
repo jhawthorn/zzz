@@ -73,6 +73,45 @@ module Zzz
       _enum_sort(name, values)
     end
 
+    # A datatype: values built by constructors, each with fields. A field can
+    # be of the datatype itself, which makes it recursive:
+    #
+    #   list = Zzz.datatype("List") do |l|
+    #     l.constructor :empty
+    #     l.constructor :cons, head: :int, tail: l
+    #   end
+    #   x = Zzz.const("x", list)
+    #   Zzz.solve(x.cons?, x.head == 1, x.tail == list.empty)
+    def datatype(name, &block)
+      datatypes(name) { |b| block.call(b) }.first
+    end
+
+    # Several datatypes that refer to each other. The block gets a builder for
+    # each name:
+    #
+    #   tree, forest = Zzz.datatypes("Tree", "Forest") do |t, f|
+    #     t.constructor :node, value: :int, children: f
+    #     f.constructor :none
+    #     f.constructor :more, first: t, rest: f
+    #   end
+    def datatypes(*names)
+      raise ArgumentError, "datatypes needs a block" unless block_given?
+      raise ArgumentError, "datatype names must be unique" if names.map(&:to_s).uniq.size != names.size
+      builders = names.each_with_index.map { |n, i| DatatypeBuilder.new(n, i) }
+      yield(*builders)
+      _datatypes(builders.map(&:name), builders.map { _1.spec(self, builders) })
+    end
+
+    # A datatype with one constructor, named like the sort:
+    #
+    #   point = Zzz.record("Point", x: :int, y: :int)
+    #   p = Zzz.const("p", point)
+    #   Zzz.solve(p == point[1, 2])[p[:x]] # => 1
+    def record(name, **fields)
+      raise ArgumentError, "a record needs at least one field" if fields.empty?
+      datatype(name) { |d| d.constructor(name, **fields) }
+    end
+
     # Values
 
     # The literal for a Ruby value: true/false, an Integer, a Rational or Float
@@ -200,6 +239,9 @@ module Zzz
         c = sort.constructors.find { _1.arity == 0 && _1.name == value.to_s }
         raise TypeError, "#{sort} has no value #{value.inspect}" unless c
         c.call
+      in [:datatype, Array | Hash] if sort.constructors.size == 1
+        # A record's fields, by position or name
+        value.is_a?(Hash) ? sort[**value.transform_keys(&:to_sym)] : sort[*value]
       else
         raise TypeError, "can't convert #{value.inspect} into #{sort}"
       end
