@@ -1,0 +1,5 @@
+/tmp/
+/pkg/
+/lib/zzz/*.so
+/lib/zzz/*.bundle
+/Gemfile.lock

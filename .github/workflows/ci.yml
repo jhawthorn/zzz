@@ -1,0 +1,46 @@
+name: CI
+
+on: [push, pull_request]
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ["3.2", "3.4", "4.0"]
+        z3:
+          - { version: "4.13.4", glibc: "2.35" }
+          - { version: "4.16.0", glibc: "2.39" }
+          - { version: "5.3.1", glibc: "2.39" }
+    name: Ruby ${{ matrix.ruby }}, Z3 ${{ matrix.z3.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - name: Download Z3
+        run: |
+          name=z3-${{ matrix.z3.version }}-x64-glibc-${{ matrix.z3.glibc }}
+          curl -fsSL -o z3.zip https://github.com/Z3Prover/z3/releases/download/z3-${{ matrix.z3.version }}/$name.zip
+          unzip -q z3.zip
+          echo "Z3_DIR=$PWD/$name" >> "$GITHUB_ENV"
+      - run: bundle exec rake compile -- --with-z3-include=$Z3_DIR/include --with-z3-lib=$Z3_DIR/bin
+      - run: bundle exec rake test
+
+  macos:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ["3.4", "4.0"]
+    name: macOS, Ruby ${{ matrix.ruby }}, Homebrew Z3
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install z3
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - run: bundle exec rake test
