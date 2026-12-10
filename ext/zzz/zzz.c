@@ -1402,6 +1402,45 @@ expr_args(VALUE self)
     return ary;
 }
 
+/* Translation between contexts */
+
+/* Wait until neither context is busy in another thread */
+static void
+zenter_two(zctx *a, zctx *b)
+{
+    do {
+        zenter(a);
+        zenter(b);
+    } while (a->busy || b->busy);
+}
+
+/*
+ * call-seq: translate(context) -> copy
+ *
+ * This expression, sort or declaration, copied into +context+
+ */
+static VALUE
+ast_translate(VALUE self, VALUE target)
+{
+    zobj *A = rb_check_typeddata(self, RTYPEDDATA_TYPE(self));
+    zctx *zt = get_zctx(target);
+    if (A->z == zt) return self;
+    zenter_two(A->z, zt);
+    Z3_ast r = Z3_translate(A->z->ctx, AST(A), zt->ctx);
+    ZCHECK(zt);
+    ZCHECK(A->z);
+    if (!r) rb_raise(eError, "Z3 could not translate this");
+    Z3_inc_ref(zt->ctx, r);
+    VALUE klass;
+    const rb_data_type_t *type = RTYPEDDATA_TYPE(self);
+    if (type == &expr_type) klass = expr_class(zt, r);
+    else if (type == &sort_type) klass = Z3_get_sort_kind(zt->ctx, (Z3_sort)r) == Z3_DATATYPE_SORT ? cDatatypeSort : cSort;
+    else klass = cFuncDecl;
+    VALUE res = wrap(zt, target, klass, type, ZK_AST, r);
+    RB_GC_GUARD(self);
+    return res;
+}
+
 /* Zzz::Sort */
 
 static VALUE
@@ -1772,6 +1811,28 @@ solver_set_params(VALUE self, VALUE params)
     return self;
 }
 
+static VALUE
+solver_translate(VALUE self, VALUE target)
+{
+    zobj *S = SOLVER(self);
+    zctx *zt = get_zctx(target);
+    zenter_two(S->z, zt);
+    Z3_solver r = Z3_solver_translate(S->z->ctx, SOLVER_PTR(S), zt->ctx);
+    ZCHECK(zt);
+    ZCHECK(S->z);
+    Z3_solver_inc_ref(zt->ctx, r);
+    VALUE obj = wrap(zt, target, cSolver, &solver_type, ZK_SOLVER, r);
+    /* The copy's parameters don't necessarily carry ctrl_c over */
+    Z3_params p = params_build_z3(zt, rb_ary_new(), Z3_solver_get_param_descrs(zt->ctx, r));
+    Z3_solver_set_params(zt->ctx, r, p);
+    Z3_error_code e = Z3_get_error_code(zt->ctx);
+    char *msg = e != Z3_OK ? take_error(zt, e) : NULL;
+    Z3_params_dec_ref(zt->ctx, p);
+    if (msg) raise_taken(e, msg);
+    RB_GC_GUARD(self);
+    return obj;
+}
+
 /* Safe from any thread, and only stops this solver */
 static VALUE
 solver_interrupt(VALUE self)
@@ -1931,6 +1992,35 @@ optimize_to_s(VALUE self)
     return z3_string(O->z, Z3_optimize_to_string(O->z->ctx, OPT_PTR(O)));
 }
 
+#ifdef HAVE_Z3_OPTIMIZE_TRANSLATE
+static VALUE
+optimize_translate(VALUE self, VALUE target)
+{
+    zobj *O = OPT(self);
+    zctx *zt = get_zctx(target);
+    zenter_two(O->z, zt);
+    Z3_optimize r = Z3_optimize_translate(O->z->ctx, OPT_PTR(O), zt->ctx);
+    ZCHECK(zt);
+    ZCHECK(O->z);
+    Z3_optimize_inc_ref(zt->ctx, r);
+    VALUE obj = wrap(zt, target, cOptimize, &optimize_type, ZK_OPTIMIZE, r);
+    Z3_params p = params_build_z3(zt, rb_ary_new(), Z3_optimize_get_param_descrs(zt->ctx, r));
+    Z3_optimize_set_params(zt->ctx, r, p);
+    Z3_error_code e = Z3_get_error_code(zt->ctx);
+    char *msg = e != Z3_OK ? take_error(zt, e) : NULL;
+    Z3_params_dec_ref(zt->ctx, p);
+    if (msg) raise_taken(e, msg);
+    RB_GC_GUARD(self);
+    return obj;
+}
+#else
+static VALUE
+optimize_translate(VALUE self, VALUE target)
+{
+    rb_raise(rb_eNotImpError, "Optimize#translate needs Z3 5.0 or newer (this is %s)", Z3_get_full_version());
+}
+#endif
+
 static VALUE
 optimize_set_params(VALUE self, VALUE params)
 {
@@ -2047,6 +2137,21 @@ model_funcs(VALUE self)
 }
 
 static VALUE
+model_translate(VALUE self, VALUE target)
+{
+    zobj *M = MODEL(self);
+    zctx *zt = get_zctx(target);
+    zenter_two(M->z, zt);
+    Z3_model r = Z3_model_translate(M->z->ctx, MODEL_PTR(M), zt->ctx);
+    ZCHECK(zt);
+    ZCHECK(M->z);
+    Z3_model_inc_ref(zt->ctx, r);
+    VALUE obj = wrap(zt, target, cModel, &model_type, ZK_MODEL, r);
+    RB_GC_GUARD(self);
+    return obj;
+}
+
+static VALUE
 model_to_s(VALUE self)
 {
     zobj *M = MODEL(self);
@@ -2157,6 +2262,7 @@ Init_zzz(void)
     rb_define_method(cExpr, "hash", ast_hash, 0);
     rb_define_method(cExpr, "eql?", ast_eql, 1);
     rb_define_method(cExpr, "context", ast_context, 0);
+    rb_define_method(cExpr, "translate", ast_translate, 1);
     rb_define_method(cExpr, "ast_kind", expr_ast_kind, 0);
     rb_define_method(cExpr, "numeral?", expr_numeral_p, 0);
     rb_define_method(cExpr, "algebraic?", expr_algebraic_p, 0);
@@ -2188,6 +2294,7 @@ Init_zzz(void)
     rb_define_method(cSort, "eql?", ast_eql, 1);
     rb_define_method(cSort, "==", ast_eql, 1);
     rb_define_method(cSort, "context", ast_context, 0);
+    rb_define_method(cSort, "translate", ast_translate, 1);
     rb_define_method(cSort, "_bv_size", sort_bv_size, 0);
     rb_define_method(cSort, "_domain", sort_domain, 0);
     rb_define_method(cSort, "_range", sort_range, 0);
@@ -2209,6 +2316,7 @@ Init_zzz(void)
     rb_define_method(cFuncDecl, "eql?", ast_eql, 1);
     rb_define_method(cFuncDecl, "==", ast_eql, 1);
     rb_define_method(cFuncDecl, "context", ast_context, 0);
+    rb_define_method(cFuncDecl, "translate", ast_translate, 1);
 
     cSolver = rb_define_class_under(mZzz, "Solver", rb_cObject);
     rb_undef_alloc_func(cSolver);
@@ -2229,6 +2337,7 @@ Init_zzz(void)
     rb_define_private_method(cSolver, "_from_smt2", solver_from_string, 1);
     rb_define_private_method(cSolver, "_set_params", solver_set_params, 1);
     rb_define_method(cSolver, "interrupt", solver_interrupt, 0);
+    rb_define_private_method(cSolver, "_translate", solver_translate, 1);
 
     cOptimize = rb_define_class_under(mZzz, "Optimize", rb_cObject);
     rb_undef_alloc_func(cOptimize);
@@ -2247,6 +2356,7 @@ Init_zzz(void)
     rb_define_method(cOptimize, "statistics", optimize_statistics, 0);
     rb_define_method(cOptimize, "to_smt2", optimize_to_s, 0);
     rb_define_private_method(cOptimize, "_set_params", optimize_set_params, 1);
+    rb_define_private_method(cOptimize, "_translate", optimize_translate, 1);
 
     cModel = rb_define_class_under(mZzz, "Model", rb_cObject);
     rb_undef_alloc_func(cModel);
@@ -2255,6 +2365,7 @@ Init_zzz(void)
     rb_define_private_method(cModel, "_consts", model_consts, 0);
     rb_define_private_method(cModel, "_funcs", model_funcs, 0);
     rb_define_method(cModel, "to_s", model_to_s, 0);
+    rb_define_method(cModel, "translate", model_translate, 1);
 
     (void)zobj_alloc;
 }

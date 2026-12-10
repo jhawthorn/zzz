@@ -16,6 +16,9 @@ unless have_header("z3.h") && have_library("z3", "Z3_mk_context_rc", "z3.h")
   MSG
 end
 
+# Newer than the oldest Z3 supported
+have_func("Z3_optimize_translate", "z3.h")
+
 # A Z3 outside the linker's search path still has to be found at runtime
 if libdir && !libdir.empty?
   libdir.split(File::PATH_SEPARATOR).each { |d| $LDFLAGS << " -Wl,-rpath,#{d}" if File.directory?(d) }

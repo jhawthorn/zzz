@@ -14,12 +14,14 @@ module Zzz
     # pick a faster specialized solver.
     def self.new(context: Zzz.context, logic: nil, **params)
       solver = context._solver(logic&.to_s, params)
-      solver.send(:initialize)
+      solver.send(:initialize, params)
       solver
     end
 
-    def initialize
+    def initialize(params = {})
       @last_check = nil
+      # Kept for #translate: Z3 doesn't copy them
+      @params = params.dup
     end
 
     def inspect
@@ -117,7 +119,22 @@ module Zzz
     # Changes solver parameters; see Solver.new
     def set(**params)
       _set_params(params)
+      @params.merge!(params)
       self
+    end
+
+    # A copy of this solver's assertions in +context+ (its scopes are
+    # flattened: the copy has none to pop).
+    # Contexts can solve at the same time, so this is the way to check
+    # several problems in parallel:
+    #
+    #   threads = problems.map do |solver|
+    #     Thread.new { solver.translate(Zzz::Context.new).check }
+    #   end
+    def translate(context)
+      copy = _translate(context)
+      copy.send(:initialize)
+      copy.set(**@params)
     end
 
     # Reads SMT-LIB 2 assertions into this solver

@@ -143,11 +143,21 @@ during a long solve. Ctrl-C raises `Interrupt`, and `Timeout.timeout`,
 `Solver#interrupt` stops one from another thread, and `check` then returns
 `:unknown`.
 
-A context can be shared between threads: a thread that needs it while another
-is solving waits for the solve to finish. Threads that want to solve at the
-same time should each use a `Zzz::Context.new` of their own (the module
-methods all exist on a context: `ctx.int("x")`, `ctx.solver`, ...).
-Expressions from different contexts can't be mixed.
+A context can be shared between threads, but only one of them can be solving in
+it at a time: a thread that needs it waits for the solve to finish. To solve in
+parallel, give each thread a context of its own and copy the problem into it
+with `translate` (on expressions, solvers, models and, on Z3 5, optimizers):
+
+```ruby
+results = problems.map do |solver|
+  Thread.new { solver.translate(Zzz::Context.new).check }
+end.map(&:value)
+```
+
+Four copies of a pigeonhole problem took 2.69s one after another and 1.22s in
+four threads, each copy in its own context. The module methods all exist on a context
+(`ctx.int("x")`, `ctx.solver`, ...), and expressions from different contexts
+can't be mixed without translating them.
 
 Every Z3 object is reference counted and released when its Ruby object is
 garbage collected, so expressions and contexts don't pile up in long-running

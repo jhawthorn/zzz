@@ -38,13 +38,15 @@ module Zzz
 
     def self.new(context: Zzz.context, **params)
       opt = context._optimize(params)
-      opt.send(:initialize)
+      opt.send(:initialize, params)
       opt
     end
 
-    def initialize
+    def initialize(params = {})
       @last_check = nil
       @objectives = []
+      # Kept for #translate: Z3 doesn't copy them
+      @params = params.dup
     end
 
     attr_reader :objectives
@@ -109,8 +111,17 @@ module Zzz
       end
     end
 
+    # A copy in +context+, without the Objective handles: objectives are read
+    # through the copy's own #objectives (Z3 5.0 and newer)
+    def translate(context)
+      copy = _translate(context)
+      copy.send(:initialize)
+      copy.set(**@params)
+    end
+
     def set(**params)
       _set_params(params)
+      @params.merge!(params)
       self
     end
 

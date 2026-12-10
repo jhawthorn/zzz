@@ -1,6 +1,7 @@
 $LOAD_PATH.unshift File.expand_path("../lib", __dir__)
 require "zzz"
 require "minitest/autorun"
+require "timeout"
 
 class ZzzTest < Minitest::Test
   def solve(*constraints) = Zzz.solve(*constraints)
