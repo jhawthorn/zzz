@@ -3,7 +3,7 @@ require_relative "test_helper"
 class ModelTest < ZzzTest
   def test_lookup_by_expr_name_and_expression
     x, y = Zzz.ints("x y")
-    m = solve(x == 3, y == 4)
+    m = solve(x.eq(3), y.eq(4))
     assert_equal 3, m[x]
     assert_equal 3, m[:x]
     assert_equal 3, m["x"]
@@ -13,7 +13,7 @@ class ModelTest < ZzzTest
 
   def test_unconstrained_constants_get_a_value
     x, y = Zzz.ints("x y")
-    m = solve(x == 1)
+    m = solve(x.eq(1))
     assert_kind_of Integer, m[y]
     assert_kind_of Integer, m[x + y]
     assert_equal 1, m.eval(x).value
@@ -21,7 +21,7 @@ class ModelTest < ZzzTest
 
   def test_enumerable
     x, p = Zzz.int("x"), Zzz.bool("p")
-    m = solve(x == 5, p)
+    m = solve(x.eq(5), p)
     assert_equal({ p: true, x: 5 }, m.to_h.sort.to_h)
     assert_equal 2, m.size
     assert_equal %i[p x], m.map(&:first).sort
@@ -31,7 +31,7 @@ class ModelTest < ZzzTest
 
   def test_irrational_reals
     r = Zzz.real("r")
-    m = solve(r * r == 2, r > 0)
+    m = solve((r * r).eq(2), r > 0)
     assert_in_delta Math.sqrt(2), m[r], 1e-12
   end
 end

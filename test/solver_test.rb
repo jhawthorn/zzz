@@ -7,7 +7,7 @@ class SolverTest < ZzzTest
   end
 
   def test_check_and_model
-    @s.add(@x + @y == 10, @x - @y == 4)
+    @s.add((@x + @y).eq(10), (@x - @y).eq(4))
     assert_equal :sat, @s.check
     assert_equal({ x: 7, y: 3 }, @s.model.to_h.sort.to_h)
     @s << (@x > 100)
@@ -23,8 +23,8 @@ class SolverTest < ZzzTest
   end
 
   def test_add_rejects_ruby_booleans
-    err = assert_raises(TypeError) { @s.add(1 == @x) }
-    assert_match(/x == 1/, err.message)
+    assert_raises(TypeError) { @s.add(true) }
+    assert_raises(TypeError) { @s.add(false) }
     assert_raises(TypeError) { @s.add(@x + 1) }
     assert_raises(TypeError) { @s.add(nil) }
     @s.add(Zzz.true)
@@ -40,7 +40,7 @@ class SolverTest < ZzzTest
   def test_unsat_core
     a = @s.add_tracked(@x > 10, "big")
     @s.add_tracked(@x < 5, "small")
-    @s.add_tracked(@y == 1, "unrelated")
+    @s.add_tracked(@y.eq(1), "unrelated")
     assert @s.unsat?
     core = @s.unsat_core.map(&:to_s).sort
     assert_equal %w[big small], core
@@ -60,7 +60,7 @@ class SolverTest < ZzzTest
   end
 
   def test_each_model
-    @s.add(@x >= 1, @x <= 3, @y == @x * 2)
+    @s.add(@x >= 1, @x <= 3, @y.eq(@x * 2))
     assert_equal [[1, 2], [2, 4], [3, 6]], @s.each_model(@x).map { |m| [m[@x], m[@y]] }.sort
     assert_equal 2, @s.each_model(@x, limit: 2).count
     assert_equal 0, @s.num_scopes
@@ -125,7 +125,7 @@ class SolverTest < ZzzTest
 
   def test_errors_leave_the_solver_usable
     5.times { assert_raises(Zzz::ParseError) { @s.from_smt2("(assert (+ 1 true))") } }
-    @s.add(@x == 1)
+    @s.add(@x.eq(1))
     assert @s.sat?
   end
 end

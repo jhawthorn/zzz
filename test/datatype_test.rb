@@ -30,7 +30,7 @@ class DatatypeTest < ZzzTest
 
   def test_solving_with_recursive_values
     x = Zzz.const("x", @list)
-    m = solve(x.cons?, x.head == 1, x.tail.cons?, x.tail.head == 2, x.tail.tail == @list.empty)
+    m = solve(x.cons?, x.head.eq(1), x.tail.cons?, x.tail.head.eq(2), x.tail.tail.eq(@list.empty))
     assert_equal "(cons 1 (cons 2 empty))", m[x].to_s
     assert_kind_of Zzz::DatatypeExpr, m[x]
     assert_equal 2, m[x.tail.head]
@@ -40,8 +40,8 @@ class DatatypeTest < ZzzTest
     pt = Zzz.const("pt", @point)
     assert_equal "(Point 1 2)", @point[1, 2].to_s
     assert_equal "(Point 1 2)", @point[y: 2, x: 1].to_s
-    assert_equal 2, solve(pt == [1, 2])[pt.y]
-    assert_equal 5, solve(pt == { x: 5, y: 6 })[pt[:x]]
+    assert_equal 2, solve(pt.eq([1, 2]))[pt.y]
+    assert_equal 5, solve(pt.eq({ x: 5, y: 6 }))[pt[:x]]
     assert_raises(ArgumentError) { @point[1] }
     assert_raises(ArgumentError) { @point[x: 1] }
     assert_raises(ArgumentError) { @point[x: 1, y: 2, z: 3] }
@@ -51,7 +51,7 @@ class DatatypeTest < ZzzTest
   def test_record_fields_of_any_sort
     r = Zzz.record("Mixed", flag: :bool, ratio: :real, name: :string, bits: Zzz.bitvec_sort(4), at: @point)
     v = Zzz.const("v", r)
-    m = solve(v.flag, v.ratio == Rational(1, 3), v[:name] == "hi", v.bits == 15, v.at.x == 3)
+    m = solve(v.flag, v.ratio.eq(Rational(1, 3)), v[:name].eq("hi"), v.bits.eq(15), v.at.x.eq(3))
     assert_equal [true, Rational(1, 3), "hi", 15, 3], [m[v.flag], m[v.ratio], m[v[:name]], m[v.bits], m[v.at.x]]
   end
 
@@ -62,7 +62,7 @@ class DatatypeTest < ZzzTest
       f.constructor :more, first: t, rest: f
     end
     t = Zzz.const("t", tree)
-    m = solve(t[:value] == 7, t.children.more?, t.children.first[:value] == 8, t.children.rest.none?,
+    m = solve(t[:value].eq(7), t.children.more?, t.children.first[:value].eq(8), t.children.rest.none?,
               t.children.first.children.none?)
     assert_equal "(node 7 (more (node 8 none) none))", m[t].to_s
     assert_equal forest, t.children.sort
@@ -72,7 +72,7 @@ class DatatypeTest < ZzzTest
     r = Zzz.record("Named", value: :int, sort: :int)
     v = Zzz.const("v", r)
     assert_raises(Zzz::Error) { v.value }
-    assert_equal 4, solve(v[:value] == 4)[v[:value]]
+    assert_equal 4, solve(v[:value].eq(4))[v[:value]]
     assert_kind_of Zzz::Sort, v.sort
   end
 
@@ -90,7 +90,7 @@ class DatatypeTest < ZzzTest
   def test_each_model_over_datatype_values
     v = Zzz.const("v", @list)
     s = Zzz::Solver.new
-    s.add(v.cons?, v.tail.cons?, v.tail.tail.empty?, v.head + v.tail.head == 10, v.head > v.tail.head, v.tail.head > 0)
+    s.add(v.cons?, v.tail.cons?, v.tail.tail.empty?, (v.head + v.tail.head).eq(10), v.head > v.tail.head, v.tail.head > 0)
     assert_equal [[6, 4], [7, 3], [8, 2], [9, 1]], s.each_model(v).map { |m| [m[v.head], m[v.tail.head]] }.sort
   end
 
@@ -108,7 +108,7 @@ class DatatypeTest < ZzzTest
     assert_kind_of Zzz::DatatypeSort, color
     assert color.enum?
     c = Zzz.const("c", color)
-    assert_equal :dark, solve(c != :light)[c]
+    assert_equal :dark, solve(c.ne(:light))[c]
     assert_equal :light, solve(c.light?)[c]
   end
 
@@ -116,7 +116,7 @@ class DatatypeTest < ZzzTest
     ctx = Zzz::Context.new
     pair = ctx.record("Pair", a: :int, b: :int)
     v = ctx.const("v", pair)
-    assert_equal 3, ctx.solve(v == [3, 4])[v.a]
+    assert_equal 3, ctx.solve(v.eq([3, 4]))[v.a]
     assert_raises(Zzz::Error) { ctx.record("Mixed", p: @point) }
   end
 end

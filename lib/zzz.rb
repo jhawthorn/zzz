@@ -13,7 +13,7 @@ require_relative "zzz/model"
 # Ruby bindings for the Z3 SMT solver.
 #
 #   x, y = Zzz.ints("x y")
-#   Zzz.solve(x + y == 10, x - y == 4) # => #<Zzz::Model x=7 y=3>
+#   Zzz.solve((x + y).eq(10), (x - y).eq(4)) # => #<Zzz::Model x=7 y=3>
 #
 # Everything here uses Zzz.context, a context created on first use. Code that
 # wants a context of its own calls the same methods on a Zzz::Context.

@@ -4,12 +4,10 @@ module Zzz
   #
   # Ruby values combine with expressions and take their sort. Numbers can be on
   # either side of arithmetic and comparisons (<tt>1 + x</tt>, <tt>0 < x</tt>),
-  # because Ruby asks the expression to #coerce them. Equality is the exception:
-  # write <tt>x == 1</tt>, never <tt>1 == x</tt>, which Ruby's Integer#==
-  # answers itself with plain +true+. Solver#add rejects true and false so that
-  # mistake doesn't go unnoticed.
+  # because Ruby asks the expression to #coerce them.
   #
-  # Expressions work as Hash keys: #eql? and #hash compare structure.
+  # Equality is #eq and #ne: <tt>x.eq(1)</tt>. #== compares two expressions'
+  # structure, like #eql?, and raises given anything else.
   class Expr
     def inspect
       "#<#{self.class} #{self}>"
@@ -20,21 +18,17 @@ module Zzz
       value.is_a?(Expr) ? value : context.cast(value, sort)
     end
 
-    def ==(other)
-      a, b = begin
-        context.unify(self, other)
-      rescue TypeError
-        # A Ruby value with no counterpart of this sort. Ruby's == must not raise:
-        # Array#include? and friends call it with anything.
-        return false
-      end
+    def eq(other)
+      a, b = context.unify(self, other)
       check_same_sort(a, b)
       Native.mk_eq(a, b)
     end
 
-    def !=(other)
-      result = (self == other)
-      result.is_a?(Expr) ? Native.mk_not(result) : true
+    def ne(other) = Native.mk_not(eq(other))
+
+    def ==(other)
+      return eql?(other) if other.is_a?(Expr)
+      raise TypeError, "can't compare #{self} with #{other.inspect} using ==; use eq or ne to build an equality"
     end
 
     def ite(a, b) = context.ite(self, a, b)
@@ -79,7 +73,7 @@ module Zzz
     def ~ = Native.mk_not(self)
     def ! = Native.mk_not(self)
     def implies(other) = context.implies(self, other)
-    def iff(other) = self == other
+    def iff(other) = eq(other)
 
     def value? = !_bool_value.nil?
 

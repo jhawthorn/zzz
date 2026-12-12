@@ -61,7 +61,7 @@ class RuntimeTest < ZzzTest
     assert_raises(Timeout::Error) { Timeout.timeout(0.2) { s.check } }
     assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - t, :<, 2
     s.reset
-    s.add(Zzz.int("x") == 1)
+    s.add(Zzz.int("x").eq(1))
     assert s.sat?
   end
 
@@ -117,7 +117,7 @@ class RuntimeTest < ZzzTest
         Array.new(100) do |i|
           a, b = Zzz.int("a#{t}_#{i}"), Zzz.int("b#{t}_#{i}")
           GC.start if i % 25 == 0
-          m = Zzz.solve(a * b == 391, a > 1, b > 1, a <= b)
+          m = Zzz.solve((a * b).eq(391), a > 1, b > 1, a <= b)
           [m[a], m[b]]
         end.uniq
       end
@@ -131,7 +131,7 @@ class RuntimeTest < ZzzTest
     th = Thread.new { s.check }
     sleep 0.05
     x = Zzz.int("waiter")
-    assert_equal 1, Zzz.solve(x == 1)[x]
+    assert_equal 1, Zzz.solve(x.eq(1))[x]
     assert_equal :unknown, th.value
   end
 

@@ -15,7 +15,7 @@ class TranslateTest < ZzzTest
     f = Zzz.function("tf", :int, :bool).translate(@other)
     assert_same @other, f.context
     assert_equal "tf", f.name
-    assert @other.solve(e, @x.translate(@other) == 0)
+    assert @other.solve(e, @x.translate(@other).eq(0))
   end
 
   def test_same_context_is_a_no_op
@@ -24,7 +24,7 @@ class TranslateTest < ZzzTest
 
   def test_solver
     s = Zzz::Solver.new
-    s.add(@x > 3, @y == @x + 1)
+    s.add(@x > 3, @y.eq(@x + 1))
     s.push
     s.add(@x < 10)
     t = s.translate(@other)
@@ -41,7 +41,7 @@ class TranslateTest < ZzzTest
   end
 
   def test_model
-    m = solve(@x == 5).translate(@other)
+    m = solve(@x.eq(5)).translate(@other)
     assert_same @other, m.context
     assert_equal 5, m[@x.translate(@other)]
     assert_equal({ x: 5 }, m.to_h)
@@ -50,7 +50,7 @@ class TranslateTest < ZzzTest
   def test_datatypes
     point = Zzz.record("TPoint", a: :int, b: :int)
     v = Zzz.const("tv", point)
-    e = (v == [1, 2]).translate(@other)
+    e = v.eq([1, 2]).translate(@other)
     m = @other.solve(e)
     assert_equal "(TPoint 1 2)", m[:tv].to_s
     assert_kind_of Zzz::DatatypeSort, point.translate(@other)

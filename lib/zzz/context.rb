@@ -66,7 +66,7 @@ module Zzz
     #
     #   color = Zzz.enum("Color", :red, :green, :blue)
     #   c = Zzz.const("c", color)
-    #   solver.add(c != :red)
+    #   solver.add(c.ne(:red))
     def enum(name, *values)
       values = values.flatten
       raise ArgumentError, "enum values must be unique" if values.map(&:to_s).uniq.size != values.size
@@ -81,7 +81,7 @@ module Zzz
     #     l.constructor :cons, head: :int, tail: l
     #   end
     #   x = Zzz.const("x", list)
-    #   Zzz.solve(x.cons?, x.head == 1, x.tail == list.empty)
+    #   Zzz.solve(x.cons?, x.head.eq(1), x.tail.eq(list.empty))
     def datatype(name, &block)
       datatypes(name) { |b| block.call(b) }.first
     end
@@ -106,7 +106,7 @@ module Zzz
     #
     #   point = Zzz.record("Point", x: :int, y: :int)
     #   p = Zzz.const("p", point)
-    #   Zzz.solve(p == point[1, 2])[p[:x]] # => 1
+    #   Zzz.solve(p.eq(point[1, 2]))[p[:x]] # => 1
     def record(name, **fields)
       raise ArgumentError, "a record needs at least one field" if fields.empty?
       datatype(name) { |d| d.constructor(name, **fields) }
@@ -200,7 +200,7 @@ module Zzz
     # (it's given the variables):
     #
     #   Zzz.forall(x) { x * x >= 0 }
-    #   Zzz.forall(x, y, x + y == y + x)
+    #   Zzz.forall(x, y, (x + y).eq(y + x))
     def forall(*vars, &block) = quantifier(:mk_forall_const, vars, block)
     def exists(*vars, &block) = quantifier(:mk_exists_const, vars, block)
 

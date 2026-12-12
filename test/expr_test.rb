@@ -34,12 +34,12 @@ class ExprTest < ZzzTest
 
   def test_bignums
     big = 2**100
-    assert_equal big + 1, solve(@x == big + 1)[@x]
-    assert_equal(-big, solve(@x + big == 0)[@x])
+    assert_equal big + 1, solve(@x.eq(big + 1))[@x]
+    assert_equal(-big, solve((@x + big).eq(0))[@x])
   end
 
   def test_int_meets_real
-    m = solve(@x == 2, @r == @x / 4.0)
+    m = solve(@x.eq(2), @r.eq(@x / 4.0))
     assert_equal Rational(1, 2), m[@r]
     assert_kind_of Zzz::RealExpr, @x + Rational(1, 3)
     assert_kind_of Zzz::RealExpr, @x + @r
@@ -47,36 +47,46 @@ class ExprTest < ZzzTest
   end
 
   def test_float_literals_read_as_printed
-    assert_equal Rational(1, 10), solve(@r == 0.1)[@r]
+    assert_equal Rational(1, 10), solve(@r.eq(0.1))[@r]
     assert_raises(ArgumentError) { @r + Float::NAN }
   end
 
   def test_integer_division_and_modulo
-    m = solve(@x == 7 / Zzz.int_val(2), @y == Zzz.int_val(7) % 3)
+    m = solve(@x.eq(7 / Zzz.int_val(2)), @y.eq(Zzz.int_val(7) % 3))
     assert_equal [3, 1], [m[@x], m[@y]]
   end
 
   def test_power_and_abs
-    assert_equal 8, solve(@x == Zzz.int_val(2)**3)[@x]
-    assert_equal 5, solve(@y == -5, @x == @y.abs)[@x]
+    assert_equal 8, solve(@x.eq(Zzz.int_val(2)**3))[@x]
+    assert_equal 5, solve(@y.eq(-5), @x.eq(@y.abs))[@x]
   end
 
-  def test_equality_builds_expressions
-    assert_kind_of Zzz::BoolExpr, @x == 1
-    assert_kind_of Zzz::BoolExpr, @x != 1
-    assert_equal "(not (= x 1))", (@x != 1).to_s
+  def test_eq_builds_expressions
+    assert_equal "(= x 1)", @x.eq(1).to_s
+    assert_equal "(not (= x 1))", @x.ne(1).to_s
+    assert_equal "(= p q)", @p.iff(Zzz.bool("q")).to_s
   end
 
-  def test_equality_with_unconvertible_ruby_values_is_false
-    assert_equal false, @x == nil
-    assert_equal false, @x == "one"
-    assert_equal true, @x != nil
-    assert [nil, 1].none? { _1.equal?(@x) }
+  def test_eq_across_sorts_raises
+    assert_raises(Zzz::SortError) { @x.eq(@p) }
+    assert_raises(Zzz::SortError) { Zzz.bitvec("a", 8).eq(Zzz.bitvec("b", 16)) }
+    assert_raises(TypeError) { @x.eq("one") }
   end
 
-  def test_equality_across_sorts_raises
-    assert_raises(Zzz::SortError) { @x == @p }
-    assert_raises(Zzz::SortError) { Zzz.bitvec("a", 8) == Zzz.bitvec("b", 16) }
+  def test_double_equals_compares_structure
+    assert_equal true, @x + 1 == @x + 1
+    assert_equal false, @x + 1 == @x + 2
+    assert_equal true, @x + 1 != @x + 2
+    assert_includes [@y, @x + 1], @x + 1
+    assert_equal 1, [@y, @x + 1].index(@x + 1)
+  end
+
+  def test_double_equals_with_other_values_raises
+    err = assert_raises(TypeError) { @x == 1 }
+    assert_match(/use eq/, err.message)
+    assert_raises(TypeError) { 1 == @x }
+    assert_raises(TypeError) { @x != 1 }
+    assert_raises(TypeError) { @x == nil }
   end
 
   def test_hash_keys_are_structural
@@ -105,9 +115,9 @@ class ExprTest < ZzzTest
     assert_equal "(+ x y 1)", Zzz.sum(@x, @y, 1).to_s
     assert_equal "(bvadd a a)", Zzz.sum(Zzz.bitvecs("a a", 4)).to_s
     assert_equal "0", Zzz.sum.to_s
-    m = solve(Zzz.ite(@p, @x, 5) == 5, @p, @x != 5)
+    m = solve(Zzz.ite(@p, @x, 5).eq(5), @p, @x.ne(5))
     assert_nil m
-    assert_equal 10, solve(@x == Zzz.product(2, 5))[@x]
+    assert_equal 10, solve(@x.eq(Zzz.product(2, 5)))[@x]
   end
 
   def test_quantifiers
@@ -115,8 +125,8 @@ class ExprTest < ZzzTest
     s.add Zzz.forall(@y) { @y * @y >= 0 }
     assert s.sat?
     f = Zzz.function("f", :int, :int)
-    s.add Zzz.forall(@y, f[@y] == @y + 1)
-    s.add f[@x] == 3
+    s.add Zzz.forall(@y, f[@y].eq(@y + 1))
+    s.add f[@x].eq(3)
     assert s.sat?
     assert_equal 2, s.model[@x]
     assert_raises(ArgumentError) { Zzz.forall(@x + 1) { @p } }

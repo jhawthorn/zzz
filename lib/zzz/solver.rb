@@ -81,7 +81,7 @@ module Zzz
           m = _model
           yield m
           count += 1
-          add(context.or(vars.map { |v| v != m.eval(v, completion: true) }))
+          add(context.or(vars.map { |v| v.ne(m.eval(v, completion: true)) }))
         end
       end
       self
@@ -148,9 +148,7 @@ module Zzz
       return c if c.is_a?(BoolExpr)
       case c
       when true, false
-        raise TypeError, "expected a Bool expression, got #{c} (Ruby evaluated this itself: " \
-                         "with a number on the left, as in `1 == x`, write `x == 1`; " \
-                         "for a constant constraint use Zzz.true or Zzz.false)"
+        raise TypeError, "expected a Bool expression, got #{c} (Zzz.true and Zzz.false are the constants)"
       when Expr
         raise TypeError, "expected a Bool expression, got #{c.sort}: #{c}"
       else

@@ -33,7 +33,7 @@ class OptimizeTest < ZzzTest
 
   def test_lexicographic_objectives
     o = Zzz::Optimize.new
-    o.add(@x + @y == 10, @x >= 0, @y >= 0, @x <= 7)
+    o.add((@x + @y).eq(10), @x >= 0, @y >= 0, @x <= 7)
     o.maximize(@x)
     o.minimize(@y)
     assert o.sat?
@@ -42,9 +42,9 @@ class OptimizeTest < ZzzTest
 
   def test_soft_constraints
     o = Zzz::Optimize.new
-    o.add_soft(@x == 1, 1)
-    o.add_soft(@x == 2, 5)
-    o.add_soft(@x == 3, 2)
+    o.add_soft(@x.eq(1), 1)
+    o.add_soft(@x.eq(2), 5)
+    o.add_soft(@x.eq(3), 2)
     assert o.sat?
     assert_equal 2, o.model[@x]
   end

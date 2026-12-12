@@ -17,7 +17,7 @@ gem install zzz
 require "zzz"
 
 x, y = Zzz.ints("x y")
-model = Zzz.solve(x + y == 10, x - y == 4)
+model = Zzz.solve((x + y).eq(10), (x - y).eq(4))
 model[x]  # => 7
 model[y]  # => 3
 ```
@@ -31,13 +31,12 @@ s.check     # => :sat
 s.model[x]  # => 1
 ```
 
-zzz doesn't patch Integer or any other core class, so a number on the
-left of `==` doesn't build an expression: `1 == x` calls `x == 1` but only
-returns whether the result was truthy, which is `true`. Put the expression
-first (`x == 1`), or make the number an expression with `Zzz.val`:
+Equality is `eq` and `ne`. `==` only compares two expressions' structure,
+and raises given anything else:
 
 ```ruby
-Zzz.val(1) == x  # => #<Zzz::BoolExpr (= 1 x)>
+x.eq(1)  # => #<Zzz::BoolExpr (= x 1)>
+x == 1   # TypeError
 ```
 
 ## License

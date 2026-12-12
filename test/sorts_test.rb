@@ -3,26 +3,26 @@ require_relative "test_helper"
 class SortsTest < ZzzTest
   def test_bitvec_arithmetic_wraps
     b = Zzz.bitvec("b", 8)
-    m = solve(b == 250 + Zzz.bitvec_val(10, 8))
+    m = solve(b.eq(250 + Zzz.bitvec_val(10, 8)))
     assert_equal 4, m[b]
-    assert_equal 255, solve(b == -1)[b]
+    assert_equal 255, solve(b.eq(-1))[b]
   end
 
   def test_bitvec_signedness
     a, b = Zzz.bitvecs("a b", 8)
-    m = solve(a == 0x80, b == a >> 1)
+    m = solve(a.eq(0x80), b.eq(a >> 1))
     assert_equal 0xc0, m[b]
-    m = solve(a == 0x80, b == a.lshr(1))
+    m = solve(a.eq(0x80), b.eq(a.lshr(1)))
     assert_equal 0x40, m[b]
-    assert_nil solve(a == 0x80, a > 0)
-    assert solve(a == 0x80, a.ugt(0))
-    v = solve(a == 0xff).eval(a, completion: true)
+    assert_nil solve(a.eq(0x80), a > 0)
+    assert solve(a.eq(0x80), a.ugt(0))
+    v = solve(a.eq(0xff)).eval(a, completion: true)
     assert_equal(-1, v.signed_value)
   end
 
   def test_bitvec_extract_concat_extend
     a = Zzz.bitvec("a", 8)
-    m = solve(a == 0xa5)
+    m = solve(a.eq(0xa5))
     assert_equal 0xa, m[a[7..4]]
     assert_equal 0xa, m[a[4..7]]
     assert_equal 1, m[a[0]]
@@ -42,34 +42,34 @@ class SortsTest < ZzzTest
     a = Zzz.array("a", :int, :int)
     i = Zzz.int("i")
     s = Zzz::Solver.new
-    s.add a.store(1, 10)[i] == 10, i != 1
+    s.add a.store(1, 10)[i].eq(10), i.ne(1)
     m = s.sat? && s.model
     assert_equal 10, m[a[m[i]]]
     c = Zzz.const_array(Zzz.int_sort, 7)
-    assert_equal 7, solve(i == c[123])[i]
+    assert_equal 7, solve(i.eq(c[123]))[i]
     assert_equal Zzz.int_sort, a.domain
   end
 
   def test_strings
     s, t = Zzz.strings("s t")
-    m = solve(s + t == "hello", s.length == 2)
+    m = solve((s + t).eq("hello"), s.length.eq(2))
     assert_equal ["he", "llo"], [m[s], m[t]]
-    assert_equal "ll", solve(t == Zzz.string_val("hello").slice(2, 2))[t]
-    assert solve(s == "abc", s.include?("b"), s.start_with?("a"), s.end_with?("c"))
-    assert_equal 42, solve(Zzz.int("n") == Zzz.string_val("42").to_int)[:n]
+    assert_equal "ll", solve(t.eq(Zzz.string_val("hello").slice(2, 2)))[t]
+    assert solve(s.eq("abc"), s.include?("b"), s.start_with?("a"), s.end_with?("c"))
+    assert_equal 42, solve(Zzz.int("n").eq(Zzz.string_val("42").to_int))[:n]
   end
 
   def test_unicode_strings_round_trip
     s = Zzz.string("s")
-    assert_equal "héllo ☃", solve(s == "héllo ☃")[s]
-    assert_equal 7, solve(Zzz.int("len") == Zzz.string_val("héllo ☃").length)[:len]
+    assert_equal "héllo ☃", solve(s.eq("héllo ☃"))[s]
+    assert_equal 7, solve(Zzz.int("len").eq(Zzz.string_val("héllo ☃").length))[:len]
   end
 
   def test_enums
     color = Zzz.enum("Color", :red, :green, :blue)
     assert_equal %i[red green blue], color.values
     c, d = Zzz.const("c", color), Zzz.const("d", color)
-    m = solve(c != :red, c != :blue, d == c)
+    m = solve(c.ne(:red), c.ne(:blue), d.eq(c))
     assert_equal :green, m[c]
     assert_equal :green, m[d]
     assert_raises(TypeError) { Zzz::Context.new.cast(:purple, color) }
@@ -79,7 +79,7 @@ class SortsTest < ZzzTest
     s = Zzz.uninterpreted_sort("S")
     a, b = Zzz.const("a", s), Zzz.const("b", s)
     f = Zzz.function("f", s, s)
-    m = solve(a != b, f[a] == b, f[b] == a)
+    m = solve(a.ne(b), f[a].eq(b), f[b].eq(a))
     refute_nil m
     assert_kind_of Zzz::Expr, m[a]
     assert_raises(ArgumentError) { f[a, b] }
@@ -87,7 +87,7 @@ class SortsTest < ZzzTest
 
   def test_function_interpretations
     f = Zzz.function("f", :int, :int)
-    m = solve(f[1] == 5, f[2] == 7)
+    m = solve(f[1].eq(5), f[2].eq(7))
     entries, = m.functions.values.first
     values = entries.to_h { |args, v| [args.map(&:value), v.value] }
     assert_equal 7, values.fetch([2], m[f[2]])

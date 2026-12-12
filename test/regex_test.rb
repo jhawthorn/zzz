@@ -44,11 +44,11 @@ class RegexTest < ZzzTest
   end
 
   def test_solving
-    m = solve(@s.match?(Zzz.re("-").optional + @digit.plus), @s.length == 3, @s.start_with?("-"))
+    m = solve(@s.match?(Zzz.re("-").optional + @digit.plus), @s.length.eq(3), @s.start_with?("-"))
     assert_match(/\A-\d\d\z/, m[@s])
-    assert_equal "ababab", solve(@s.match?(Zzz.re("ab").repeat(2, nil)), @s.length == 6)[@s]
+    assert_equal "ababab", solve(@s.match?(Zzz.re("ab").repeat(2, nil)), @s.length.eq(6))[@s]
     assert_nil solve(@s.match?(@digit.plus), @s.start_with?("x"))
-    assert_nil solve(@s.match?(@digit.repeat(2)), @s.length == 3)
+    assert_nil solve(@s.match?(@digit.repeat(2)), @s.length.eq(3))
     assert_equal "hi", solve(@s.match?("hi"))[@s]
   end
 
