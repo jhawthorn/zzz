@@ -89,6 +89,17 @@ class ExprTest < ZzzTest
     assert_raises(TypeError) { @x == nil }
   end
 
+  def test_ruby_booleans_are_not_bool_expressions
+    assert_raises(TypeError) { Zzz.and(true, @p) }
+    assert_raises(TypeError) { @p & false }
+    assert_raises(TypeError) { @p.implies(true) }
+    assert_raises(TypeError) { Zzz.ite(true, 1, 2) }
+    assert_raises(TypeError) { Zzz.not(false) }
+    assert_raises(TypeError) { @p.eq(true) }
+    assert_equal "(and p true)", Zzz.and(@p, Zzz.true).to_s
+    assert_equal "(= p true)", @p.eq(Zzz.val(true)).to_s
+  end
+
   def test_hash_keys_are_structural
     h = { @x + 1 => :a }
     assert_equal :a, h[@x + 1]

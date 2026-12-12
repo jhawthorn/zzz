@@ -230,7 +230,6 @@ module Zzz
     def cast(value, sort)
       return value if value.is_a?(Expr)
       case [sort.kind, value]
-      in [:bool, true | false] then bool_val(value)
       in [:int, Integer] then int_val(value)
       in [:real, Integer | Rational | Float] then real_val(value)
       in [:bitvec, Integer] then bitvec_val(value, sort.size)
@@ -273,9 +272,9 @@ module Zzz
 
     def bools_of(args)
       args.map do |a|
-        a = val(a) unless a.is_a?(Expr)
-        raise TypeError, "expected a Bool expression, got #{a.sort}" unless a.is_a?(BoolExpr)
-        a
+        next a if a.is_a?(BoolExpr)
+        raise TypeError, "expected a Bool expression, got #{a.sort}" if a.is_a?(Expr)
+        raise TypeError, "expected a Bool expression, got #{a.inspect} (Zzz.true and Zzz.false are the constants)"
       end
     end
 
