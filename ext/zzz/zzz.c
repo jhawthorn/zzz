@@ -2114,7 +2114,7 @@ optimize_translate(VALUE self, VALUE target)
 static VALUE
 optimize_translate(VALUE self, VALUE target)
 {
-    rb_raise(rb_eNotImpError, "Optimize#translate needs Z3 5.0 or newer (this is %s)", Z3_get_full_version());
+    rb_raise(rb_eNotImpError, "Optimize#translate needs Z3 4.16 or newer (this is %s)", Z3_get_full_version());
 }
 #endif
 

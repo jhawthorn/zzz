@@ -60,7 +60,7 @@ class TranslateTest < ZzzTest
     o = Zzz::Optimize.new
     o.add(@x <= 7)
     o.maximize(@x)
-    if Zzz.version.split(".").first.to_i < 5
+    if Gem::Version.new(Zzz.version) < Gem::Version.new("4.16")
       assert_raises(NotImplementedError) { o.translate(@other) }
     else
       t = o.translate(@other)

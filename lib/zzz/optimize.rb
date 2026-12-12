@@ -112,7 +112,7 @@ module Zzz
     end
 
     # A copy in +context+, without the Objective handles: objectives are read
-    # through the copy's own #objectives (Z3 5.0 and newer)
+    # through the copy's own #objectives (Z3 4.16 and newer)
     def translate(context)
       copy = _translate(context)
       copy.send(:initialize)
