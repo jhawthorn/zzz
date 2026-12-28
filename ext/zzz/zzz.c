@@ -521,7 +521,7 @@ ast_array(VALUE ary, const rb_data_type_t *type, zctx *z, VALUE *buf, unsigned *
     Check_Type(ary, T_ARRAY);
     long len = RARRAY_LEN(ary);
     /* Always on the heap: ALLOCV would use this frame's stack for small arrays */
-    Z3_ast *out = rb_alloc_tmp_buffer(buf, (len > 0 ? len : 1) * sizeof(Z3_ast));
+    Z3_ast *out = rb_alloc_tmp_buffer2(buf, len > 0 ? len : 1, sizeof(Z3_ast));
     for (long i = 0; i < len; i++) {
         zobj *o = get_zobj(RARRAY_AREF(ary, i), type);
         if (o->z != z) rb_raise(eError, "objects belong to different contexts");

@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ruby: ["3.2", "3.4", "4.0"]
+        ruby: ["3.2", "3.4", "4.0", "4.1"]
         z3:
           - { version: "4.8.12", glibc: "2.31" }
           - { version: "4.13.4", glibc: "2.35" }
@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ruby: ["3.4", "4.0"]
+        ruby: ["3.4", "4.0", "4.1"]
     name: macOS, Ruby ${{ matrix.ruby }}, Homebrew Z3
     steps:
       - uses: actions/checkout@v4
