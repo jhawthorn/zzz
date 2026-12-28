@@ -21,15 +21,19 @@ class RuntimeTest < ZzzTest
     assert_operator rss_mb - before, :<, 50
   end
 
+  # Ruby scans the stack conservatively, so a stale reference can keep a few of
+  # these alive. A leak would keep all of them.
   def test_contexts_are_freed
     make = -> { c = Zzz::Context.new; s = c.solver; s.add(c.int("x") > 0); s.check; s.model }
     GC.start
-    before = Zzz::Context.live_count
-    models = Array.new(20) { make.() }
-    assert_equal before + 20, Zzz::Context.live_count
-    models = nil
+    before = peak = Zzz::Context.live_count
+    50.times do
+      make.()
+      peak = [peak, Zzz::Context.live_count].max
+    end
+    assert_operator peak, :>, before
     GC.start
-    assert_equal before, Zzz::Context.live_count
+    assert_operator Zzz::Context.live_count - before, :<, 10
   end
 
   # A context holds megabytes Ruby can't see, so the GC is told about them, and
