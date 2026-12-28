@@ -10,6 +10,7 @@ jobs:
       matrix:
         ruby: ["3.2", "3.4", "4.0"]
         z3:
+          - { version: "4.8.12", glibc: "2.31" }
           - { version: "4.13.4", glibc: "2.35" }
           - { version: "4.16.0", glibc: "2.39" }
           - { version: "5.3.1", glibc: "2.39" }

@@ -27,6 +27,9 @@ class RegexTest < ZzzTest
     assert matches?(Zzz.re_all & Zzz.re("x").star, "xx")
     refute matches?((Zzz.re("a") | "b") - Zzz.re("a"), "a")
     assert matches?(Zzz.re_any, "é")
+    assert matches?(Zzz.re_any, "😀")
+    refute matches?(Zzz.re_any, "ab")
+    refute matches?(Zzz.re_any, "")
     refute matches?(Zzz.re_empty, "")
   end
 

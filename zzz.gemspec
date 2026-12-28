@@ -12,5 +12,5 @@ Gem::Specification.new do |s|
   s.files = Dir["lib/**/*.rb", "ext/**/*.{c,rb}", "README.md", "LICENSE"]
   s.extensions = ["ext/zzz/extconf.rb"]
   s.required_ruby_version = ">= 3.2"
-  s.requirements = "Z3 4.13 or newer, with its headers"
+  s.requirements = "Z3 4.8.12 or newer, with its headers"
 end

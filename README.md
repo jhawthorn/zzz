@@ -4,7 +4,7 @@ Ruby bindings for the [Z3](https://github.com/Z3Prover/z3) SMT solver.
 
 ## Installation
 
-zzz needs Z3 4.13 or newer, with its headers:
+zzz needs Z3 4.8.12 or newer, with its headers:
 
 ```sh
 apt install libz3-dev   # or: brew install z3

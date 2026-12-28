@@ -124,7 +124,8 @@ module Zzz
     end
 
     # A copy of this solver's assertions in +context+ (its scopes are
-    # flattened: the copy has none to pop).
+    # flattened: the copy has none to pop; before Z3 4.12.3 it can only be
+    # made with none pushed).
     # Contexts can solve at the same time, so this is the way to check
     # several problems in parallel:
     #
@@ -132,6 +133,9 @@ module Zzz
     #     Thread.new { solver.translate(Zzz::Context.new).check }
     #   end
     def translate(context)
+      if num_scopes > 0 && Gem::Version.new(Zzz.version) < Gem::Version.new("4.12.3")
+        raise NotImplementedError, "Solver#translate with scopes pushed needs Z3 4.12.3 or newer (this is #{Zzz.z3_full_version})"
+      end
       copy = _translate(context)
       copy.send(:initialize)
       copy.set(**@params)

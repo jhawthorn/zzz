@@ -16,8 +16,11 @@ unless have_header("z3.h") && have_library("z3", "Z3_mk_context_rc", "z3.h")
   MSG
 end
 
-# Newer than the oldest Z3 supported
-have_func("Z3_optimize_translate", "z3.h")
+# Newer than the oldest Z3 supported (4.8.12): zzz.c stands in for most of
+# them, and raises NotImplementedError for the rest
+%w[Z3_mk_re_diff Z3_mk_re_power Z3_mk_re_allchar Z3_mk_u32string
+   Z3_get_string_contents Z3_optimize_translate].each { |f| have_func(f, "z3.h") }
+have_const("Z3_CHAR_SORT", "z3.h")
 
 # A Z3 outside the linker's search path still has to be found at runtime
 if libdir && !libdir.empty?

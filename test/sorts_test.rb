@@ -65,6 +65,15 @@ class SortsTest < ZzzTest
     assert_equal 7, solve(Zzz.int("len").eq(Zzz.string_val("héllo ☃").length))[:len]
   end
 
+  def test_escape_like_strings_round_trip
+    s = Zzz.string("s")
+    ["", "a\\b", "\\", "\\u{41}", "nul\0", "\x7f\u0080ÿ", "😀 \\u{1f600}", "\\u{e9}é"].each do |str|
+      assert_equal str, Zzz.string_val(str).value
+      assert_equal str.length, solve(Zzz.int("len").eq(Zzz.string_val(str).length))[:len]
+      assert_equal str, solve(s.eq(str))[s]
+    end
+  end
+
   def test_enums
     color = Zzz.enum("Color", :red, :green, :blue)
     assert_equal %i[red green blue], color.values

@@ -4,6 +4,7 @@
 #include <z3.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
 
 /*
  * Memory model
@@ -32,6 +33,134 @@
  * No Z3 error handler is installed. Every call is followed by a check of the
  * context's error code, and the error is raised from here, never from inside Z3.
  */
+
+/*
+ * Z3 before 4.8.15 (4.8.12 is what Debian 12 and Ubuntu 22.04 and 24.04 ship)
+ * lacks some calls; these stand in for them. Each returns its result
+ * unreferenced like the call it replaces, or NULL with the error code set.
+ */
+
+#ifndef HAVE_Z3_MK_RE_DIFF
+static Z3_ast
+compat_mk_re_diff(Z3_context c, Z3_ast a, Z3_ast b)
+{
+    Z3_ast nb = Z3_mk_re_complement(c, b);
+    if (Z3_get_error_code(c) != Z3_OK) return NULL;
+    Z3_inc_ref(c, nb);
+    Z3_ast args[2] = { a, nb };
+    Z3_ast r = Z3_mk_re_intersect(c, 2, args);
+    Z3_error_code e = Z3_get_error_code(c);
+    Z3_dec_ref(c, nb); /* r refers to nb, and stays alive as Z3's last result */
+    if (e != Z3_OK) { Z3_set_error(c, e); return NULL; }
+    return r;
+}
+#define Z3_mk_re_diff compat_mk_re_diff
+#endif
+
+#ifndef HAVE_Z3_MK_RE_POWER
+static Z3_ast
+compat_mk_re_power(Z3_context c, Z3_ast re, unsigned n)
+{
+    /* Z3_mk_re_loop takes a high bound of 0 to mean unbounded */
+    if (n == 0) {
+        Z3_ast empty = Z3_mk_string(c, "");
+        if (Z3_get_error_code(c) != Z3_OK) return NULL;
+        return Z3_mk_seq_to_re(c, empty);
+    }
+    return Z3_mk_re_loop(c, re, n, n);
+}
+#define Z3_mk_re_power compat_mk_re_power
+#endif
+
+#ifndef HAVE_Z3_MK_RE_ALLCHAR
+/* No constructor for it, but the SMT-LIB parser knows re.allchar */
+static Z3_ast
+compat_mk_re_allchar(Z3_context c, Z3_sort re)
+{
+    Z3_sort seq = Z3_get_re_sort_basis(c, re);
+    if (Z3_get_error_code(c) != Z3_OK) return NULL;
+    if (!Z3_is_string_sort(c, seq)) {
+        Z3_set_error(c, Z3_INVALID_ARG);
+        return NULL;
+    }
+    Z3_ast_vector v = Z3_parse_smtlib2_string(c, "(assert (= re.allchar re.allchar))", 0, NULL, NULL, 0, NULL, NULL);
+    if (Z3_get_error_code(c) != Z3_OK) return NULL;
+    Z3_ast_vector_inc_ref(c, v);
+    Z3_ast eq = Z3_ast_vector_get(c, v, 0);
+    Z3_ast r = Z3_get_app_arg(c, Z3_to_app(c, eq), 0);
+    Z3_error_code e = Z3_get_error_code(c);
+    Z3_ast_vector_dec_ref(c, v); /* r stays alive as Z3's last result */
+    if (e != Z3_OK) { Z3_set_error(c, e); return NULL; }
+    return r;
+}
+#define Z3_mk_re_allchar compat_mk_re_allchar
+#endif
+
+#ifndef HAVE_Z3_MK_U32STRING
+/* Z3_mk_string reads \u{...} escapes; everything else is taken byte by byte */
+static Z3_ast
+compat_mk_u32string(Z3_context c, unsigned len, const unsigned *chars)
+{
+    char *s = malloc((size_t)len * 12 + 1), *p = s;
+    if (!s) {
+        Z3_set_error(c, Z3_MEMOUT_FAIL);
+        return NULL;
+    }
+    for (unsigned i = 0; i < len; i++) {
+        if (chars[i] >= 0x20 && chars[i] < 0x7f && chars[i] != '\\')
+            *p++ = (char)chars[i];
+        else
+            p += sprintf(p, "\\u{%x}", chars[i]);
+    }
+    *p = '\0';
+    Z3_ast r = Z3_mk_string(c, s);
+    free(s);
+    return r;
+}
+#define Z3_mk_u32string compat_mk_u32string
+#endif
+
+#ifndef HAVE_Z3_GET_STRING_CONTENTS
+static unsigned
+compat_get_string_length(Z3_context c, Z3_ast s)
+{
+    Z3_ast len = Z3_simplify(c, Z3_mk_seq_length(c, s));
+    unsigned n = 0;
+    if (Z3_get_error_code(c) == Z3_OK) Z3_get_numeral_uint(c, len, &n);
+    return n;
+}
+#define Z3_get_string_length compat_get_string_length
+
+/*
+ * Z3_get_lstring gives one byte per character when they all fit in one.
+ * Otherwise it and Z3_get_string escape the wider ones as \u{...} but leave
+ * backslashes alone, which is only unambiguous a character at a time.
+ */
+static void
+compat_get_string_contents(Z3_context c, Z3_ast s, unsigned len, unsigned *out)
+{
+    unsigned n;
+    Z3_char_ptr bytes = Z3_get_lstring(c, s, &n);
+    if (Z3_get_error_code(c) != Z3_OK) return;
+    if (n == len) {
+        for (unsigned i = 0; i < len; i++) out[i] = (unsigned char)bytes[i];
+        return;
+    }
+    Z3_sort int_sort = Z3_mk_int_sort(c);
+    Z3_inc_ref(c, Z3_sort_to_ast(c, int_sort));
+    for (unsigned i = 0; i < len; i++) {
+        Z3_ast at = Z3_simplify(c, Z3_mk_seq_at(c, s, Z3_mk_unsigned_int(c, i, int_sort)));
+        if (Z3_get_error_code(c) != Z3_OK) break;
+        Z3_string ch = Z3_get_string(c, at);
+        if (Z3_get_error_code(c) != Z3_OK) break;
+        out[i] = ch[0] == '\\' && ch[1] == 'u' ? (unsigned)strtoul(ch + 3, NULL, 16) : (unsigned char)ch[0];
+    }
+    Z3_error_code e = Z3_get_error_code(c);
+    Z3_dec_ref(c, Z3_sort_to_ast(c, int_sort));
+    if (e != Z3_OK) Z3_set_error(c, e);
+}
+#define Z3_get_string_contents compat_get_string_contents
+#endif
 
 typedef enum { ZK_AST, ZK_SOLVER, ZK_MODEL, ZK_OPTIMIZE } zkind;
 
@@ -1568,7 +1697,9 @@ sort_kind(VALUE self)
       case Z3_ROUNDING_MODE_SORT: k = "rounding_mode"; break;
       case Z3_SEQ_SORT: k = Z3_is_string_sort(S->z->ctx, SORT_PTR(S)) ? "string" : "seq"; break;
       case Z3_RE_SORT: k = "regex"; break;
+#ifdef HAVE_CONST_Z3_CHAR_SORT
       case Z3_CHAR_SORT: k = "char"; break;
+#endif
       default: k = "unknown"; break;
     }
     return ID2SYM(rb_intern(k));

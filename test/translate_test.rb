@@ -24,9 +24,23 @@ class TranslateTest < ZzzTest
 
   def test_solver
     s = Zzz::Solver.new
+    s.add(@x > 3, @y.eq(@x + 1), @x < 10)
+    t = s.translate(@other)
+    assert_same @other, t.context
+    assert_equal ["(> x 3)", "(= y (+ x 1))", "(< x 10)"], t.assertions.map(&:to_s)
+    assert t.sat?
+    assert_equal t.model[:x] + 1, t.model[:y]
+  end
+
+  def test_solver_with_scopes
+    s = Zzz::Solver.new
     s.add(@x > 3, @y.eq(@x + 1))
     s.push
     s.add(@x < 10)
+    if Gem::Version.new(Zzz.version) < Gem::Version.new("4.12.3")
+      assert_raises(NotImplementedError) { s.translate(@other) }
+      return
+    end
     t = s.translate(@other)
     assert_same @other, t.context
     assert_equal ["(> x 3)", "(= y (+ x 1))", "(< x 10)"], t.assertions.map(&:to_s)
