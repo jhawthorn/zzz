@@ -138,12 +138,13 @@ class RuntimeTest < ZzzTest
   CORE = [Integer, Float, Rational, Complex, String, Symbol, Array, Hash, TrueClass, FalseClass, NilClass, Object, Kernel, BasicObject]
 
   def test_core_classes_are_untouched
+    lib = File.expand_path("../lib", __dir__) + "/"
     CORE.each do |klass|
       foreign = klass.ancestors.take_while { _1 != klass }
       assert_empty foreign, "#{klass} has modules prepended: #{foreign}"
       klass.instance_methods(false).each do |m|
         loc = klass.instance_method(m).source_location
-        refute loc && loc[0].include?("zzz"), "#{klass}##{m} is defined by zzz at #{loc&.join(":")}"
+        refute loc && loc[0].start_with?(lib), "#{klass}##{m} is defined by zzz at #{loc&.join(":")}"
       end
     end
   end
