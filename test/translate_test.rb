@@ -88,11 +88,11 @@ class TranslateTest < ZzzTest
     base.add(unsolvable_problem)
     base.set(timeout: 300)
     copies = Array.new(3) { base.translate(Zzz::Context.new) }
-    t = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    results = copies.map { |s| Thread.new { s.check } }.map(&:value)
-    elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - t
+    now = -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }
+    runs = copies.map { |s| Thread.new { [now.(), s.check, now.()] } }.map(&:value)
+    starts, results, finishes = runs.transpose
     assert_equal [:unknown] * 3, results
-    # Three 300ms timeouts one after another would be 0.9s
-    assert_operator elapsed, :<, 0.75
+    # If check held the GVL, a thread couldn't start until another had finished
+    assert_operator starts.max, :<, finishes.min
   end
 end
